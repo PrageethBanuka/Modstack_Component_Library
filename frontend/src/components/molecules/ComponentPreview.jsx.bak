@@ -1,0 +1,262 @@
+import React, { useEffect, useRef, useState } from "react";
+import PropTypes from 'prop-types';
+
+const ComponentPreview = ({ 
+  htmlCode, 
+  cssCode, 
+  jsCode, 
+  height = "h-64",
+  isInteractive = true,
+  scale = 1,
+  onInteraction = () => {} 
+}) => {
+  const iframeRef = useRef(null);
+  const [error, setError] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+    return () => setIsMounted(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isMounted) return;
+
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+
+    const setupIframe = () => {
+      try {
+        const document = iframe.contentDocument;
+        const fullHTML = `
+          <!DOCTYPE html>
+          <html>
+            <head>
+              <style>
+                /* Base reset */
+                *, *::before, *::after {
+                  margin: 0;
+                  padding: 0;
+                  box-sizing: border-box;
+                }
+                
+                /* Preview container */
+                body {
+                  width: 100%;
+                  min-height: 100vh;
+                  display: grid;
+                  place-items: center;
+                  background: transparent;
+                  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+                }
+
+                /* Component wrapper */
+                #component-root {
+                  position: relative;
+                  display: flex;
+                  justify-content: center;
+                  align-items: center;
+                  width: 100%;
+                  padding: 2rem;
+                  transform: scale(${scale});
+                  transform-origin: center center;
+                  transition: transform 0.3s ease;
+                }
+
+                /* Dark mode support */
+                @media (prefers-color-scheme: dark) {
+                  body {
+                    color-scheme: dark;
+                  }
+                }
+
+                /* Custom styles */
+                ${cssCode || ''}
+              </style>
+            </head>
+            <body>
+              <div id="component-root">
+                ${htmlCode || ''}
+              </div>
+              <script>
+                // Utility function to safely run code
+                function safeEval(code) {
+                  try {
+                    return new Function(code)();
+                  } catch (error) {
+                    console.error('Error in component code:', error);
+                    window.parent.postMessage({ type: 'error', message: error.message }, '*');
+                  }
+                }
+
+                // Event tracking with debounce
+                function debounce(fn, delay) {
+                  let timeoutId;
+                  return function (...args) {
+                    clearTimeout(timeoutId);
+                    timeoutId = setTimeout(() => fn.apply(this, args), delay);
+                  };
+                }
+
+                const trackEvent = debounce((eventType, detail) => {
+                  window.parent.postMessage({
+                    type: 'interaction',
+                    eventType,
+                    detail: { ...detail, timestamp: Date.now() }
+                  }, '*');
+                }, 100);
+
+                // Event listeners
+                document.addEventListener('click', e => trackEvent('click', {
+                  target: e.target.tagName,
+                  x: e.clientX,
+                  y: e.clientY
+                }));
+
+                document.addEventListener('mouseover', e => trackEvent('hover', {
+                  target: e.target.tagName
+                }));
+
+                document.addEventListener('keydown', e => trackEvent('keydown', {
+                  key: e.key,
+                  ctrlKey: e.ctrlKey,
+                  shiftKey: e.shiftKey
+                }));
+
+                // Form handling
+                document.addEventListener('submit', e => {
+                  e.preventDefault();
+                  const formData = Object.fromEntries(new FormData(e.target));
+                  trackEvent('submit', { formData });
+                });
+
+                // Run component JavaScript
+                requestAnimationFrame(() => {
+                  safeEval(${JSON.stringify(jsCode || '')});
+                  window.parent.postMessage({ type: 'ready' }, '*');
+                });
+              </script>
+            </body>
+          </html>
+        `;
+        
+        // Write content to iframe
+        document.open();
+        document.write(fullHTML);
+        document.close();
+        
+        setError(null);
+      } catch (err) {
+        setError(err.message);
+        console.error('Error in component preview:', err);
+      }
+    };
+
+    // Initial setup
+    setupIframe();
+
+    // Handle iframe load event
+    const handleLoad = () => {
+      setIsLoading(false);
+    };
+
+    iframe.addEventListener('load', handleLoad);
+    return () => iframe.removeEventListener('load', handleLoad);
+  }, [htmlCode, cssCode, jsCode, scale, isMounted]);
+
+  // Listen for messages from the iframe
+  useEffect(() => {
+    const handleMessage = (event) => {
+      switch (event.data?.type) {
+        case 'error':
+          setError(event.data.message);
+          setIsLoading(false);
+          break;
+        case 'ready':
+          setIsLoading(false);
+          break;
+        case 'interaction':
+          onInteraction(event.data);
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [onInteraction]);
+
+  return (
+    <div className={`relative w-full ${height} overflow-hidden rounded-xl bg-grid-pattern`}>
+      <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] dark:bg-black/80" />
+      
+      {/* Error overlay */}
+      {error && (
+        <div className="absolute inset-0 flex items-center justify-center bg-red-50/90 dark:bg-red-900/20 backdrop-blur-sm">
+          <div className="max-w-md p-4 text-sm text-center text-red-600 dark:text-red-400 bg-white/90 dark:bg-black/90 rounded-lg shadow-lg">
+            <span className="font-medium">Error:</span> {error}
+          </div>
+        </div>
+      )}
+      
+      {/* Loading overlay */}
+      {isLoading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-white/90 dark:bg-black/90 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-2">
+            <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            <div className="text-sm text-gray-500 dark:text-gray-400">Loading preview...</div>
+          </div>
+        </div>
+      )}
+
+      {/* Component iframe */}
+      <iframe
+        ref={iframeRef}
+        className="relative w-full h-full bg-transparent"
+        sandbox={isInteractive ? "allow-scripts allow-forms allow-popups" : ""}
+        title="Component Preview"
+        loading="lazy"
+      {error && (
+        <div className="absolute inset-0 flex items-center justify-center bg-red-50 border border-red-200 rounded-xl">
+          <p className="text-red-600 text-sm px-4 py-2">{error}</p>
+        </div>
+      )}
+      {isLoading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-50 border border-gray-200 rounded-xl">
+          <div className="animate-spin rounded-full h-8 w-8 border-2 border-gray-300 border-t-purple-600"></div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+ComponentPreview.propTypes = {
+  /** HTML code to render in the preview */
+  htmlCode: PropTypes.string,
+  /** CSS code to apply to the preview */
+  cssCode: PropTypes.string,
+  /** JavaScript code to execute in the preview */
+  jsCode: PropTypes.string,
+  /** Height class for the preview container */
+  height: PropTypes.string,
+  /** Whether user interactions are enabled */
+  isInteractive: PropTypes.bool,
+  /** Scale factor for the preview content */
+  scale: PropTypes.number,
+  /** Callback for interaction events from the preview */
+  onInteraction: PropTypes.func
+};
+
+ComponentPreview.defaultProps = {
+  htmlCode: '',
+  cssCode: '',
+  jsCode: '',
+  height: 'h-64',
+  isInteractive: true,
+  scale: 1,
+  onInteraction: () => {}
+};
+
+export default ComponentPreview;
