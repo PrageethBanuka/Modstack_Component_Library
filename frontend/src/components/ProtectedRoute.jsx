@@ -1,13 +1,10 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
-
-const isAuthenticated = () => {
-  // You can enhance this to check token validity/expiration
-  return !!localStorage.getItem("jwt");
-};
+import { useAuth } from "../context/AuthContext";
 
 const ProtectedRoute = ({ children }) => {
-  if (!isAuthenticated()) {
+  const { isAuthenticated } = useAuth();
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
   return children;

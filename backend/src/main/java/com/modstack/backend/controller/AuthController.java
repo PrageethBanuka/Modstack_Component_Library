@@ -69,7 +69,25 @@ public class AuthController {
         ));
     }
 
+    @PatchMapping("/profile")
+    public ResponseEntity<?> updateProfile(Authentication authentication, @RequestBody UpdateProfileRequest req) {
+        String email = (String) authentication.getPrincipal();
+        Optional<User> userOpt = userRepository.findByEmail(email);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("User not found");
+        }
+        User u = userOpt.get();
+        if (req.firstName() != null) u.setFirstName(req.firstName());
+        if (req.lastName() != null) u.setLastName(req.lastName());
+        if (req.profileImage() != null) u.setProfileImage(req.profileImage());
+        userRepository.save(u);
+        return ResponseEntity.ok(new ProfileResponse(
+            u.getId(), u.getFirstName(), u.getLastName(), u.getEmail(), u.getRole(), u.getAuthProvider(), u.getProfileImage()
+        ));
+    }
+
     record RegistrationResponse(String id, String email) {}
     record LoginResponse(String token) {}
     record ProfileResponse(String id, String firstName, String lastName, String email, String role, String authProvider, String profileImage) {}
+    record UpdateProfileRequest(String firstName, String lastName, String profileImage) {}
 }
