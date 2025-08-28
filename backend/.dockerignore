@@ -1,0 +1,18 @@
+# Maven and build output
+/target
+
+# Git
+.git
+.gitignore
+
+# IDE
+/.idea
+/.vscode
+*.iml
+
+# OS
+.DS_Store
+
+# Node/Frontend (if copied by mistake)
+node_modules
+build
