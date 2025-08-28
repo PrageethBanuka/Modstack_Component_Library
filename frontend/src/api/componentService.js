@@ -1,6 +1,7 @@
 import axios from "axios";
 
-const API_URL =  'http://localhost:8080/api/components';
+const API_ROOT = process.env.REACT_APP_API_URL || 'http://localhost:8080/api';
+const API_URL = `${API_ROOT}/components`;
 
 // Attach JWT if present
 function getAuthHeaders() {
